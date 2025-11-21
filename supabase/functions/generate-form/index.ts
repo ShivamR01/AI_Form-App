@@ -43,10 +43,7 @@ Deno.serve(async (req: Request) => {
     if (!prompt) {
       return new Response(
         JSON.stringify({ error: "Prompt is required" }),
-        {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
@@ -55,10 +52,7 @@ Deno.serve(async (req: Request) => {
     if (!apiKey) {
       return new Response(
         JSON.stringify({ error: "Gemini API key is required" }),
-        {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
@@ -99,26 +93,18 @@ Examples:
 - "survey" → various question types with options`;
 
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-preview:generateContent?key=${apiKey}`,
       {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                {
-                  text: `${systemPrompt}\n\nUser request: ${prompt}`,
-                },
-              ],
-            },
+          // Gemini 3 expects `input` array
+          input: [
+            { role: "system", content: [{ type: "text", text: systemPrompt }] },
+            { role: "user", content: [{ type: "text", text: prompt }] },
           ],
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: 2048,
-          },
+          temperature: 0.7,
+          maxOutputTokens: 2048,
         }),
       }
     );
@@ -129,24 +115,23 @@ Examples:
     }
 
     const data = await response.json();
-    const generatedText = data.candidates[0]?.content?.parts[0]?.text;
+
+    // Gemini 3 response usually has candidates -> content -> text
+    const generatedText =
+      data.candidates?.[0]?.content?.[0]?.text;
 
     if (!generatedText) {
       throw new Error("No response from AI");
     }
 
+    // Extract JSON from AI text
     const jsonMatch = generatedText.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      throw new Error("Invalid JSON response from AI");
-    }
+    if (!jsonMatch) throw new Error("Invalid JSON response from AI");
 
     const schema: FormSchema = JSON.parse(jsonMatch[0]);
 
     return new Response(JSON.stringify({ schema }), {
-      headers: {
-        ...corsHeaders,
-        "Content-Type": "application/json",
-      },
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {
     console.error("Error generating form:", error);
@@ -154,10 +139,7 @@ Examples:
       JSON.stringify({
         error: error instanceof Error ? error.message : "Internal server error",
       }),
-      {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      }
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
 });
